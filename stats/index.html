@@ -1,0 +1,97 @@
+<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>스레드 성과</title>
+<style>
+:root{--bg:#f6f7f9;--surface:#fff;--text:#191919;--text2:#666;--line:#e6e6e6;--grid:#efefef;--s1:#257de0;--good:#0aac23;--bad:#dc3c3d}
+@media (prefers-color-scheme:dark){:root{--bg:#111;--surface:#191919;--text:#efefef;--text2:#9c9c9c;--line:#2c2c2c;--grid:#262626;--s1:#338ced}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 -apple-system,'Malgun Gothic','Apple SD Gothic Neo',sans-serif}
+.wrap{max-width:1100px;margin:0 auto;padding:20px 16px 60px}
+h1{font-size:20px;margin:0 0 2px}.sub{color:var(--text2);font-size:12px;margin-bottom:18px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:16px}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px}
+.kpi .l{font-size:12px;color:var(--text2)}.kpi .v{font-size:26px;font-weight:800;margin-top:2px;font-variant-numeric:tabular-nums}
+.kpi .d{font-size:12px;color:var(--text2)}.up{color:var(--good)}.down{color:var(--bad)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:16px}
+.card h2{font-size:14px;margin:0 0 10px}
+.note{font-size:12px;color:var(--text2)}
+#chart{position:relative}#tip{position:absolute;pointer-events:none;background:var(--surface);border:1px solid var(--line);
+ border-radius:8px;padding:6px 9px;font-size:12px;box-shadow:0 4px 12px rgba(0,0,0,.12);display:none;white-space:nowrap}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{color:var(--text2);font-weight:600;font-size:12px;cursor:pointer;user-select:none}th:nth-child(-n+4),td:nth-child(-n+4){text-align:left}
+td.t{max-width:260px;overflow:hidden;text-overflow:ellipsis}td{font-variant-numeric:tabular-nums}
+.tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:99px;border:1px solid var(--line);color:var(--text2)}
+.tag.ad{border-color:var(--s1);color:var(--s1)}a{color:var(--s1);text-decoration:none}
+.scroll{overflow-x:auto}
+#lock{max-width:340px;margin:16vh auto;background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:24px;display:flex;flex-direction:column;gap:12px}
+#lock input{padding:11px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--text);font-size:14px}
+#lock button{padding:11px;border:0;border-radius:10px;background:var(--s1);color:#fff;font-weight:700;cursor:pointer}
+#err{font-size:12px;color:var(--bad);min-height:16px}
+</style></head><body>
+<div id="lock"><b>🔒 스레드 성과</b><div class="note">자산 대시보드와 같은 비밀번호입니다.</div>
+<input type="password" id="pw" placeholder="비밀번호" autocomplete="current-password"><div id="err"></div><button id="go">열기</button></div>
+<div class="wrap" id="app" style="display:none">
+ <h1>스레드 성과</h1><div class="sub" id="upd"></div>
+ <div class="kpis" id="kpis"></div>
+ <div class="card"><h2>팔로워 추이</h2><div id="chart"><div id="tip"></div></div></div>
+ <div class="card"><h2>게시물별 성과</h2><div class="note" id="cpnote"></div><div class="scroll"><table id="tbl"></table></div></div>
+</div>
+<script>
+
+const fmt=n=>n==null?'–':Number(n).toLocaleString('ko-KR');
+function render(D){
+ document.getElementById('upd').textContent='갱신 '+D.updated+' · 지표는 스레드·쿠팡 집계 기준(몇 시간 늦을 수 있음)';
+ const cp=D.coupang||{};const on=cp.connected&&!cp.error;
+ const dF=(D.followers_now!=null&&D.followers_prev!=null)?D.followers_now-D.followers_prev:null;
+ const k=[['팔로워',fmt(D.followers_now),dF==null?'':(dF>=0?'<span class="up">▲ '+fmt(dF)+'</span>':'<span class="down">▼ '+fmt(-dF)+'</span>')+' 전일 대비'],
+  ['7일 조회수',fmt(D.views_7d),'최근 7일 게시물'],['게시물',fmt(D.posts_total),'스레드에 올린 수'],
+  ['광고 클릭',on?fmt(cp.clicks):'–',on?'최근 30일':'쿠팡 키 연결 전'],['구매',on?fmt(cp.orders)+'건':'–',on?'최근 30일':'쿠팡 키 연결 전'],
+  ['수수료',on?fmt(cp.commission)+'원':'–',on?'최근 30일 (확정 전 포함)':'쿠팡 키 연결 전']];
+ document.getElementById('kpis').innerHTML=k.map(x=>`<div class="kpi"><div class="l">${x[0]}</div><div class="v">${x[1]}</div><div class="d">${x[2]}</div></div>`).join('');
+ document.getElementById('cpnote').textContent=cp.error?('쿠팡 리포트 오류: '+cp.error):(on?'구매·수수료는 같은 상품 ID로 게시물에 연결(최근 30일). 클릭은 게시물별로 나뉘지 않아 위 합계만 표시.':'광고 클릭·구매는 쿠팡 파트너스 API 키를 넣으면 자동으로 채워집니다.');
+ chart(D.followers);table(D.rows);
+}
+function chart(F){
+ const box=document.getElementById('chart'),tip=document.getElementById('tip');
+ if(!F||!F.length){box.insertAdjacentHTML('beforeend','<div class="note">아직 기록 없음</div>');return}
+ const W=box.clientWidth||700,H=220,L=44,R=12,T=12,B=26;
+ const xs=F.map((_,i)=>F.length==1?L+(W-L-R)/2:L+i*(W-L-R)/(F.length-1));
+ let mx=Math.max(...F.map(f=>f.count)),mn=Math.min(...F.map(f=>f.count));if(mx==mn){mx+=5;mn=Math.max(0,mn-5)}
+ const y=v=>T+(H-T-B)*(1-(v-mn)/(mx-mn));
+ let g='';for(let i=0;i<=3;i++){const v=mn+(mx-mn)*i/3,yy=y(v);g+=`<line x1="${L}" x2="${W-R}" y1="${yy}" y2="${yy}" stroke="var(--grid)"/><text x="${L-6}" y="${yy+4}" text-anchor="end" font-size="11" fill="var(--text2)">${fmt(Math.round(v))}</text>`}
+ const step=Math.max(1,Math.ceil(F.length/6));F.forEach((f,i)=>{if(i%step==0||i==F.length-1)g+=`<text x="${xs[i]}" y="${H-6}" text-anchor="middle" font-size="11" fill="var(--text2)">${f.date.slice(5)}</text>`});
+ const path=F.map((f,i)=>(i?'L':'M')+xs[i]+','+y(f.count)).join('');
+ const last=F.length-1;
+ box.insertAdjacentHTML('afterbegin',`<svg width="${W}" height="${H}" role="img" aria-label="팔로워 추이">${g}<path d="${path}" fill="none" stroke="var(--s1)" stroke-width="2"/>
+ <line id="xh" y1="${T}" y2="${H-B}" stroke="var(--text2)" stroke-dasharray="3 3" style="display:none"/><circle id="dot" r="4.5" fill="var(--s1)" stroke="var(--surface)" stroke-width="2" style="display:none"/>
+ <circle cx="${xs[last]}" cy="${y(F[last].count)}" r="4" fill="var(--s1)" stroke="var(--surface)" stroke-width="2"/>
+ <rect x="${L}" y="${T}" width="${W-L-R}" height="${H-T-B}" fill="transparent" id="hit"/></svg>`);
+ const hit=document.getElementById('hit'),xh=document.getElementById('xh'),dot=document.getElementById('dot');
+ hit.addEventListener('mousemove',e=>{const r=hit.getBoundingClientRect(),px=e.clientX-r.left+L;let bi=0,bd=1e9;xs.forEach((x,i)=>{const d=Math.abs(x-px);if(d<bd){bd=d;bi=i}});
+  xh.setAttribute('x1',xs[bi]);xh.setAttribute('x2',xs[bi]);xh.style.display='';dot.setAttribute('cx',xs[bi]);dot.setAttribute('cy',y(F[bi].count));dot.style.display='';
+  tip.style.display='block';tip.innerHTML=`${F[bi].date}<br><b>${fmt(F[bi].count)}</b>명`;tip.style.left=Math.min(xs[bi]+10,W-120)+'px';tip.style.top=(y(F[bi].count)-10)+'px'});
+ hit.addEventListener('mouseleave',()=>{xh.style.display='none';dot.style.display='none';tip.style.display='none'});
+}
+let sortKey='at',sortDir=-1;
+function table(rows){
+ const cols=[['at','날짜'],['kind','종류'],['title','주제·상품'],['media','형식'],['views','조회'],['likes','좋아요'],['replies','댓글'],['reposts','리포스트'],['shares','공유'],['orders','구매'],['commission','수수료'],['url','']];
+ const r=[...rows].sort((a,b)=>{const x=a[sortKey],z=b[sortKey];return (x>z?1:x<z?-1:0)*sortDir});
+ const t=document.getElementById('tbl');
+ t.innerHTML='<thead><tr>'+cols.map(c=>`<th data-k="${c[0]}">${c[1]}${sortKey==c[0]?(sortDir>0?' ▲':' ▼'):''}</th>`).join('')+'</tr></thead><tbody>'+
+  (r.length?r.map(x=>`<tr><td>${x.at.slice(5)}</td><td><span class="tag ${x.kind=='광고'?'ad':''}">${x.kind}</span></td><td class="t" title="${esc(x.title)}">${esc(x.title)}</td><td>${x.media}</td><td>${fmt(x.views)}</td><td>${fmt(x.likes)}</td><td>${fmt(x.replies)}</td><td>${fmt(x.reposts)}</td><td>${fmt(x.shares)}</td><td>${x.orders==null?'':fmt(x.orders)}</td><td>${x.commission==null?'':fmt(x.commission)+'원'}</td><td>${x.url?`<a href="${x.url}" target="_blank" rel="noopener">보기</a>`:''}</td></tr>`).join(''):'<tr><td colspan="12" class="note">아직 게시물 없음</td></tr>')+'</tbody>';
+ t.querySelectorAll('th').forEach(th=>th.onclick=()=>{const k=th.dataset.k;if(!k||k=='url')return;sortDir=(sortKey==k)?-sortDir:-1;sortKey=k;table(rows)});
+}
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+
+(function(){const P="U2FsdGVkX18My5ZGNgXoEg+tG8UxEtaVlrKKdvOUSi1NaYyd3L3J/Gc2nnsQHRvMLEBZZ83pl1QRSTolAC35EO8rGPZ7kDj/mBzXfOD13tfI870lHM5DMlWngSHClppM3CGRBUv+BkVLMcq1dKi3NpzTaaHCAA2W0XeOPQUpFsJEJ04jS05Jbw1fbh9gnKKw+QZTQ7HvRGlfy0qWHOrQT1WIi4FVD5nnCp2j6qx9Qf4nCFDTYnkY53b8qmtGEMFIKh6bPzsgv0aOoNxlgzgauRA62gdluSM6q9TGR8qn1C4V2x0N+eY+HDhOfEsojDI2FWPzfRsHvNi+Af/IFIEAPf1PcaKS6d2sYZGjnxoCpNMRhy0cu1zIol9LHzWrXXNOrTD43E5k7jKzfNlBCsqezhDHk00o8m2BP8JW2Q9oz8C4BM4DrhwXwdUKnfxGo85YRjCP/mfdf+jrBKCJb7LfcSbRYyMT19u07922TnE3n73wApWbN29tO6DSy4UTrUYcKX/xzZIXsxZQ2SDTyZOhbP/YhmrizC7feEgSVNWQaN8TuvsGV6Xkmr1jiBbibSp/CezpJTqetgi/UUT6Ly4a9kSH8gs6SHhfsjP/WPp+3KgkYNWwnFD+OluaaOYWHKxf",ITER=600000;
+const b64=s=>{const b=atob(s);const o=new Uint8Array(b.length);for(let i=0;i<b.length;i++)o[i]=b.charCodeAt(i);return o};
+async function dec(pw){const raw=b64(P),salt=raw.slice(8,16),body=raw.slice(16);
+ const bk=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveBits']);
+ const kb=new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',salt,iterations:ITER,hash:'SHA-256'},bk,384));
+ const key=await crypto.subtle.importKey('raw',kb.slice(0,32),'AES-CBC',false,['decrypt']);
+ return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-CBC',iv:kb.slice(32,48)},key,body)))}
+async function go(){const pw=document.getElementById('pw').value,err=document.getElementById('err');if(!pw)return;
+ err.textContent='여는 중...';try{const D=await dec(pw);document.getElementById('lock').remove();document.getElementById('app').style.display='';render(D)}
+ catch(e){err.textContent='비밀번호가 맞지 않습니다'}}
+document.getElementById('go').onclick=go;document.getElementById('pw').onkeydown=e=>{if(e.key==='Enter')go()};})();
+
+</script></body></html>
